@@ -1,0 +1,109 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Labour {
+  id             Int           @id @default(autoincrement())
+  labour_number  String        @unique @db.VarChar(50) @map("labour_number")
+  full_name      String        @db.VarChar(255) @map("full_name")
+  nic_number     String        @db.VarChar(50) @map("nic_number")
+  status         String        @default("ACTIVE") @db.VarChar(20)
+  date_of_birth  DateTime?     @db.Date @map("date_of_birth")
+  updated_at     DateTime      @updatedAt @db.DateTime @map("updated_at")
+  work_entries   WorkEntry[]
+  sundry_works   SundryWork[]
+  salaries       Salary[]
+
+  @@map("labours")
+}
+
+model JobCode {
+  id           Int           @id @default(autoincrement())
+  code         String        @unique @db.VarChar(50)
+  description  String        @db.VarChar(255)
+  repeat_days  Int           @default(1) @map("repeat_days")
+  work_entries WorkEntry[]
+  sundry_works SundryWork[]
+
+  @@map("job_codes")
+}
+
+model WorkEntry {
+  id              Int           @id @default(autoincrement())
+  labour_id       Int           @map("labour_id")
+  date            DateTime      @db.Date
+  kg_amount       Decimal       @db.Decimal(10, 2) @map("kg_amount")
+  work_type       String        @db.VarChar(50) @map("work_type")
+  field_name      String?       @db.VarChar(100) @map("field_name")
+  job_code_id     Int           @map("job_code_id")
+  collection_time String?       @db.VarChar(50) @map("collection_time")
+  field_weight    Decimal?      @db.Decimal(10, 2) @map("field_weight")
+  created_at      DateTime      @default(now()) @db.DateTime @map("created_at")
+  
+  labour          Labour        @relation(fields: [labour_id], references: [id], onDelete: Cascade)
+  job_code        JobCode       @relation(fields: [job_code_id], references: [id])
+  kg_deductions   KgDeduction[]
+
+  @@map("work_entries")
+}
+
+model KgDeduction {
+  id            Int       @id @default(autoincrement())
+  work_entry_id Int       @map("work_entry_id")
+  deduction_type String    @db.VarChar(50) @map("deduction_type")
+  kg_amount     Decimal   @db.Decimal(10, 2) @map("kg_amount")
+  notes         String?   @db.VarChar(255)
+  created_at    DateTime  @default(now()) @db.DateTime @map("created_at")
+
+  work_entry    WorkEntry @relation(fields: [work_entry_id], references: [id], onDelete: Cascade)
+
+  @@map("kg_deductions")
+}
+
+model SundryWork {
+  id              Int      @id @default(autoincrement())
+  labour_id       Int      @map("labour_id")
+  date            DateTime @db.Date
+  daily_wages     Decimal  @db.Decimal(10, 2) @map("daily_wages")
+  total_salary    Decimal  @db.Decimal(10, 2) @map("total_salary")
+  deduction       Decimal  @default(0.00) @db.Decimal(10, 2)
+  deduct_reason   String?  @db.VarChar(255) @map("deduct_reason")
+  job_code_id     Int      @map("job_code_id")
+  field_name      String?  @db.VarChar(100) @map("field_name")
+  apply_etf_epf   Int      @default(0) @map("apply_etf_epf")
+  etf_amount      Decimal  @default(0.00) @db.Decimal(10, 2) @map("etf_amount")
+  epf_amount      Decimal  @default(0.00) @db.Decimal(10, 2) @map("epf_amount")
+  gratuity_amount Decimal  @default(0.00) @db.Decimal(10, 2) @map("gratuity_amount")
+  day             Int
+  created_at      DateTime @default(now()) @db.DateTime @map("created_at")
+
+  labour          Labour   @relation(fields: [labour_id], references: [id], onDelete: Cascade)
+  job_code        JobCode  @relation(fields: [job_code_id], references: [id])
+
+  @@map("sundry_work")
+}
+
+model Salary {
+  id             Int      @id @default(autoincrement())
+  labour_id      Int      @map("labour_id")
+  month          Int
+  year           Int
+  checkroll_kg   Decimal  @default(0.00) @db.Decimal(10, 2) @map("checkroll_kg")
+  cash_work_kg   Decimal  @default(0.00) @db.Decimal(10, 2) @map("cash_work_kg")
+  other_amount   Decimal  @default(0.00) @db.Decimal(10, 2) @map("other_amount")
+  gross_salary   Decimal  @default(0.00) @db.Decimal(10, 2) @map("gross_salary")
+  etf_amount     Decimal  @default(0.00) @db.Decimal(10, 2) @map("etf_amount")
+  epf_amount     Decimal  @default(0.00) @db.Decimal(10, 2) @map("epf_amount")
+  net_salary     Decimal  @default(0.00) @db.Decimal(10, 2) @map("net_salary")
+  apply_etf_epf  Int      @default(1) @map("apply_etf_epf")
+  created_at     DateTime @default(now()) @db.DateTime @map("created_at")
+
+  labour         Labour   @relation(fields: [labour_id], references: [id], onDelete: Cascade)
+
+  @@map("salaries")
+}
