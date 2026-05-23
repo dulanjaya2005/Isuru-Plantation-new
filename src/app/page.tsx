@@ -47,23 +47,13 @@ export default function App() {
   const [isuruLogo, setIsuruLogo] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const savedAlonaLogo = localStorage.getItem("alona_easy_custom_logo");
-      if (savedAlonaLogo) {
-        setAlonaLogo(savedAlonaLogo);
-      }
-    } catch (err) {
-      console.warn("Failed to load custom Alona logo from localStorage:", err);
-    }
-
-    try {
-      const savedIsuruLogo = localStorage.getItem("isuru_plantation_custom_logo");
-      if (savedIsuruLogo) {
-        setIsuruLogo(savedIsuruLogo);
-      }
-    } catch (err) {
-      console.warn("Failed to load custom Isuru logo from localStorage:", err);
-    }
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data.alona_logo) setAlonaLogo(data.alona_logo);
+        if (data.isuru_logo) setIsuruLogo(data.isuru_logo);
+      })
+      .catch(() => {});
   }, []);
 
   const handleAlonaLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,12 +62,13 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
-          setAlonaLogo(reader.result);
-          try {
-            localStorage.setItem("alona_easy_custom_logo", reader.result);
-          } catch (err) {
-            console.warn("LocalStorage save failed (image size limit likely exceeded)", err);
-          }
+          const compressed = reader.result;
+          setAlonaLogo(compressed);
+          fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: 'alona_logo', value: compressed })
+          }).catch(() => {});
         }
       };
       reader.readAsDataURL(file);
@@ -90,12 +81,13 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
-          setIsuruLogo(reader.result);
-          try {
-            localStorage.setItem("isuru_plantation_custom_logo", reader.result);
-          } catch (err) {
-            console.warn("LocalStorage save failed (image size limit likely exceeded)", err);
-          }
+          const compressed = reader.result;
+          setIsuruLogo(compressed);
+          fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: 'isuru_logo', value: compressed })
+          }).catch(() => {});
         }
       };
       reader.readAsDataURL(file);
@@ -104,16 +96,20 @@ export default function App() {
 
   const resetAlonaLogo = () => {
     setAlonaLogo(null);
-    try {
-      localStorage.removeItem("alona_easy_custom_logo");
-    } catch {}
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'alona_logo', value: '' })
+    }).catch(() => {});
   };
 
   const resetIsuruLogo = () => {
     setIsuruLogo(null);
-    try {
-      localStorage.removeItem("isuru_plantation_custom_logo");
-    } catch {}
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'isuru_logo', value: '' })
+    }).catch(() => {});
   };
 
   // Clock ticking logic

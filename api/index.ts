@@ -231,4 +231,26 @@ app.get('/api/analytics', async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
+// Settings / Logo storage
+app.get('/api/settings', async (req, res) => {
+  try {
+    const db = getDbPool();
+    await db.query(`CREATE TABLE IF NOT EXISTS settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) UNIQUE NOT NULL, setting_value LONGTEXT, updated_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+    const [rows] = await db.query('SELECT setting_key, setting_value FROM settings');
+    const result: any = {};
+    for (const row of rows as any[]) { result[row.setting_key] = row.setting_value; }
+    res.json(result);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/settings', async (req, res) => {
+  try {
+    const db = getDbPool();
+    await db.query(`CREATE TABLE IF NOT EXISTS settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) UNIQUE NOT NULL, setting_value LONGTEXT, updated_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+    const { key, value } = req.body;
+    await db.query(`INSERT INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE setting_value = ?, updated_at = NOW()`, [key, value, value]);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
 export default app;
