@@ -7,6 +7,7 @@ import PluginModule from "../components/PluginModule";
 import SundryModule from "../components/SundryModule";
 import ReportsModule from "../components/ReportsModule";
 import PayslipsModule from "../components/PayslipsModule";
+import FieldWeightModule from "../components/FieldWeightModule";
 import {
   Leaf,
   LayoutDashboard,
@@ -21,6 +22,7 @@ import {
   Wifi,
   Upload,
   RotateCcw,
+  Weight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -28,6 +30,7 @@ type Tab =
   | "DASHBOARD"
   | "BLUETOOTH_SCALE"
   | "SUNDRY_WORK"
+  | "FIELD_WEIGHT"
   | "REPORTS"
   | "PAYSLIPS";
 
@@ -42,7 +45,6 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState<string>("");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
-  // Custom Logo Upload States & Actions
   const [alonaLogo, setAlonaLogo] = useState<string | null>(null);
   const [isuruLogo, setIsuruLogo] = useState<string | null>(null);
 
@@ -62,12 +64,11 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
-          const compressed = reader.result;
-          setAlonaLogo(compressed);
+          setAlonaLogo(reader.result);
           fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: 'alona_logo', value: compressed })
+            body: JSON.stringify({ key: 'alona_logo', value: reader.result })
           }).catch(() => {});
         }
       };
@@ -81,12 +82,11 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
-          const compressed = reader.result;
-          setIsuruLogo(compressed);
+          setIsuruLogo(reader.result);
           fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: 'isuru_logo', value: compressed })
+            body: JSON.stringify({ key: 'isuru_logo', value: reader.result })
           }).catch(() => {});
         }
       };
@@ -96,87 +96,51 @@ export default function App() {
 
   const resetAlonaLogo = () => {
     setAlonaLogo(null);
-    fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: 'alona_logo', value: '' })
-    }).catch(() => {});
+    fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'alona_logo', value: '' }) }).catch(() => {});
   };
 
   const resetIsuruLogo = () => {
     setIsuruLogo(null);
-    fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: 'isuru_logo', value: '' })
-    }).catch(() => {});
+    fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'isuru_logo', value: '' }) }).catch(() => {});
   };
 
-  // Clock ticking logic
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      const options: Intl.DateTimeFormatOptions = {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      };
-      setCurrentTime(now.toLocaleString("en-US", options));
+      setCurrentTime(now.toLocaleString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true, weekday: "long", day: "numeric", month: "long", year: "numeric" }));
     };
     updateTime();
     const timer = setInterval(updateTime, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    loadSystemData();
-  }, []);
+  useEffect(() => { loadSystemData(); }, []);
 
   const loadSystemData = async () => {
     setIsLoading(true);
     setFetchError("");
     try {
-      const [lRes, jRes, aRes] = await Promise.all([
-        fetch("/api/labours"),
-        fetch("/api/job-codes"),
-        fetch("/api/analytics"),
-      ]);
-
-      if (!lRes.ok || !jRes.ok || !aRes.ok) {
-        throw new Error("Could not connect to Aiven Cloud MySQL database via Prisma Client. Verify settings.");
-      }
-
-      const laboursList = await lRes.json();
-      const jobCodesList = await jRes.json();
-      const analyticsData = await aRes.json();
-
-      setLabours(laboursList);
-      setJobCodes(jobCodesList);
-      setAnalytics(analyticsData);
+      const [lRes, jRes, aRes] = await Promise.all([fetch("/api/labours"), fetch("/api/job-codes"), fetch("/api/analytics")]);
+      if (!lRes.ok || !jRes.ok || !aRes.ok) throw new Error("Could not connect to Aiven Cloud MySQL pool instance. Verify credentials in server environment.");
+      setLabours(await lRes.json());
+      setJobCodes(await jRes.json());
+      setAnalytics(await aRes.json());
     } catch (err: any) {
-      console.error("System bootstrap failed:", err);
-      setFetchError(err.message || "Database link failed. Auto-retrying connection pool...");
+      setFetchError(err.message || "Database link failed.");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDataChange = () => {
-    fetch("/api/analytics")
-      .then((res) => res.json())
-      .then((data) => setAnalytics(data))
-      .catch((e) => console.error("Silent stats reload failed", e));
+    fetch("/api/analytics").then(r => r.json()).then(d => setAnalytics(d)).catch(() => {});
   };
 
   const menuItems = [
     { id: "DASHBOARD", label: "Dashboard", icon: LayoutDashboard },
     { id: "BLUETOOTH_SCALE", label: "Plugin Module (කිරුම්)", icon: Scale },
     { id: "SUNDRY_WORK", label: "Sundry Work", icon: Construction },
+    { id: "FIELD_WEIGHT", label: "Field Weight", icon: Weight },
     { id: "REPORTS", label: "Reports", icon: ClipboardList },
     { id: "PAYSLIPS", label: "Payslips", icon: Receipt },
   ] as const;
@@ -186,106 +150,64 @@ export default function App() {
     setIsMobileSidebarOpen(false);
   };
 
+  const SidebarLogo = ({ size = "lg" }: { size?: "sm" | "lg" }) => (
+    <div className={`relative group flex items-center justify-center flex-shrink-0`}>
+      <div className={`bg-white rounded-xl shadow-md ${size === "lg" ? "p-1.5 w-11 h-11" : "p-1.5 w-9 h-9"} flex items-center justify-center relative overflow-hidden`}>
+        {alonaLogo ? (
+          <img src={alonaLogo} alt="Alona Logo" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+        ) : (
+          <svg viewBox="0 0 48 48" fill="none" className={size === "lg" ? "w-8 h-8" : "w-6 h-6"}>
+            <defs>
+              <linearGradient id="alona-infinity-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#2563eb" /><stop offset="35%" stopColor="#7c3aed" />
+                <stop offset="70%" stopColor="#db2777" /><stop offset="100%" stopColor="#ea580c" />
+              </linearGradient>
+            </defs>
+            <path d="M14 15C10.134 15 7 19.03 7 24C7 28.97 10.134 33 14 33C17.0224 33 19.8242 30.016 24 24C28.1758 17.984 30.9776 15 34 15C37.866 15 41 19.03 41 24C41 28.97 37.866 33 34 33C30.9776 33 28.1758 30.016 24 24C19.8242 17.984 17.0224 15 14 15Z" stroke="url(#alona-infinity-grad)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+        <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
+          <input type="file" accept="image/*" className="hidden" onChange={handleAlonaLogoChange} />
+          <Upload className="w-4 h-4 text-white" />
+        </label>
+      </div>
+      {alonaLogo && (
+        <button onClick={(e) => { e.stopPropagation(); resetAlonaLogo(); }} className="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white p-1 rounded-full shadow-lg z-20 cursor-pointer hidden group-hover:block">
+          <RotateCcw className="w-2.5 h-2.5" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <div
-      className="min-h-screen bg-slate-950 text-slate-100 flex flex-row font-sans selection:bg-emerald-500 selection:text-white"
-      id="estate-system-body"
-    >
-      {/* 1. Left Sidebar Navigation Panel (Desktop) */}
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-row font-sans selection:bg-emerald-500 selection:text-white" id="estate-system-body">
+      {/* Desktop Sidebar */}
       <aside className="hidden lg:flex w-64 bg-slate-900/60 backdrop-blur-md text-slate-300 flex-shrink-0 flex-col justify-between border-r border-white/10 print:hidden z-10">
         <div className="flex flex-col">
-          {/* Sidebar Top branding logo */}
           <div className="p-4 border-b border-white/5 flex items-center gap-3">
-            <div className="relative group flex items-center justify-center flex-shrink-0">
-              <div className="bg-white rounded-xl shadow-md p-1.5 w-11 h-11 flex items-center justify-center relative overflow-hidden">
-                {alonaLogo ? (
-                  <img
-                    src={alonaLogo}
-                    alt="Alona Logo"
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <svg viewBox="0 0 48 48" fill="none" className="w-8 h-8">
-                    <defs>
-                      <linearGradient id="alona-infinity-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#2563eb" />
-                        <stop offset="35%" stopColor="#7c3aed" />
-                        <stop offset="70%" stopColor="#db2777" />
-                        <stop offset="100%" stopColor="#ea580c" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M14 15C10.134 15 7 19.03 7 24C7 28.97 10.134 33 14 33C17.0224 33 19.8242 30.016 24 24C28.1758 17.984 30.9776 15 34 15C37.866 15 41 19.03 41 24C41 28.97 37.866 33 34 33C30.9776 33 28.1758 30.016 24 24C19.8242 17.984 17.0224 15 14 15Z"
-                      stroke="url(#alona-infinity-grad)"
-                      strokeWidth="5.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-
-                <label
-                  className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
-                  title="Click to upload custom Alona logo"
-                >
-                  <input type="file" accept="image/*" className="hidden" onChange={handleAlonaLogoChange} />
-                  <Upload className="w-4 h-4 text-white" />
-                </label>
-              </div>
-
-              {alonaLogo && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    resetAlonaLogo();
-                  }}
-                  className="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white p-1 rounded-full shadow-lg z-20 cursor-pointer hidden group-hover:block"
-                  title="Reset to default Alona logo"
-                >
-                  <RotateCcw className="w-2.5 h-2.5" />
-                </button>
-              )}
-            </div>
+            <SidebarLogo size="lg" />
             <div className="min-w-0">
               <h1 className="font-extrabold text-[15px] leading-tight text-white tracking-tight">Alona Easy</h1>
               <p className="text-[11px] text-[#38bdf8] font-semibold leading-tight mt-0.5">Solution System</p>
             </div>
           </div>
-
-          {/* Sidebar Menu Items */}
           <nav className="p-4 space-y-1.5 flex-1 select-none">
             {menuItems.map((item) => {
               const isActive = activeTab === item.id;
               const Icon = item.icon;
               return (
-                <button
-                  key={item.id}
-                  onClick={() => handleTabClick(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all cursor-pointer font-sans text-xs uppercase tracking-wider font-semibold group ${
-                    isActive
-                      ? "bg-emerald-500/10 text-white font-bold border-l-2 border-emerald-400 shadow-[inset_0_0_8px_rgba(16,185,129,0.15)]"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
-                  }`}
-                >
+                <button key={item.id} onClick={() => handleTabClick(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all cursor-pointer font-sans text-xs uppercase tracking-wider font-semibold group ${isActive ? "bg-emerald-500/10 text-white font-bold border-l-2 border-emerald-400 shadow-[inset_0_0_8px_rgba(16,185,129,0.15)]" : "text-slate-400 hover:text-white hover:bg-white/5"}`}>
                   <div className="flex items-center gap-3">
-                    <Icon
-                      className={`w-4 h-4 transition-colors ${
-                        isActive ? "text-emerald-400" : "text-slate-400 group-hover:text-emerald-300"
-                      }`}
-                    />
+                    <Icon className={`w-4 h-4 transition-colors ${isActive ? "text-emerald-400" : "text-slate-400 group-hover:text-emerald-300"}`} />
                     <span>{item.label}</span>
                   </div>
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]" />
-                  )}
+                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]" />}
                 </button>
               );
             })}
           </nav>
         </div>
-
-        {/* Sidebar Footer */}
         <div className="p-4 border-t border-white/5 text-center font-mono text-[9px] text-slate-500 leading-normal bg-slate-950/40">
           <p className="font-bold text-slate-400 text-[10px]">ALONA EASY SOLUTION</p>
           <p className="mt-0.5 text-emerald-500/80">V1.0.2 - Live Build</p>
@@ -293,87 +215,48 @@ export default function App() {
         </div>
       </aside>
 
-      {/* 2. Right Side: Master Body Section */}
+      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
-        {/* Dynamic Upper Top Header */}
+        {/* Header */}
         <header className="h-[72px] bg-slate-900/40 backdrop-blur-md border-b border-white/5 px-4 md:px-6 flex justify-between items-center sticky top-0 z-40 print:hidden shadow-lg">
           <div className="flex items-center gap-3">
-            {/* Mobile Hamburger toggle button */}
-            <button
-              onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-              className="lg:hidden p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
-            >
+            <button onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)} className="lg:hidden p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer">
               {isMobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-
-            {/* Isuru Plantation Logo Block */}
             <div className="flex items-center gap-3">
               <div className="relative group flex items-center justify-center flex-shrink-0">
                 <div className="bg-white rounded-xl shadow-md px-1.5 py-1.5 w-11 h-11 flex flex-col items-center justify-center relative overflow-hidden border border-white/10 select-none">
                   {isuruLogo ? (
-                    <img
-                      src={isuruLogo}
-                      alt="Isuru Logo"
-                      className="w-full h-full object-contain"
-                      referrerPolicy="no-referrer"
-                    />
+                    <img src={isuruLogo} alt="Isuru Logo" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
                   ) : (
                     <>
                       <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5 text-emerald-600">
-                        <path
-                          d="M2 22C2 22 8 20 12 15M2 22C2 22 4 16 9 12M12 15C16 11 21 6 22 2C22 2 17 3 13 7C9 11 11 15 12 15Z"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
+                        <path d="M2 22C2 22 8 20 12 15M2 22C2 22 4 16 9 12M12 15C16 11 21 6 22 2C22 2 17 3 13 7C9 11 11 15 12 15Z" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
                         <path d="M13 7L12 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         <path d="M17 11L15 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
-                      <div className="text-[5px] font-extrabold text-emerald-800 leading-none mt-0.5 tracking-tighter uppercase text-center select-none font-sans">
-                        ISURU
-                      </div>
+                      <div className="text-[5px] font-extrabold text-emerald-800 leading-none mt-0.5 tracking-tighter uppercase text-center select-none font-sans">ISURU</div>
                     </>
                   )}
-
-                  <label
-                    className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
-                    title="Click to upload custom Plantation logo"
-                  >
+                  <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
                     <input type="file" accept="image/*" className="hidden" onChange={handleIsuruLogoChange} />
                     <Upload className="w-4 h-4 text-white" />
                   </label>
                 </div>
-
                 {isuruLogo && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      resetIsuruLogo();
-                    }}
-                    className="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white p-1 rounded-full shadow-lg z-20 cursor-pointer hidden group-hover:block"
-                    title="Reset to default Plantation logo"
-                  >
+                  <button onClick={(e) => { e.stopPropagation(); resetIsuruLogo(); }} className="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white p-1 rounded-full shadow-lg z-20 cursor-pointer hidden group-hover:block">
                     <RotateCcw className="w-2.5 h-2.5" />
                   </button>
                 )}
               </div>
               <div className="min-w-0">
-                <h1 className="text-sm md:text-[16px] font-extrabold text-white leading-none tracking-tight">
-                  Isuru Plantation
-                </h1>
-                <p className="text-[10px] md:text-[11px] text-slate-400 font-semibold leading-none mt-1">
-                  Labour Management & Payroll Platform
-                </p>
+                <h1 className="text-sm md:text-[16px] font-extrabold text-white leading-none tracking-tight">Isuru Plantation</h1>
+                <p className="text-[10px] md:text-[11px] text-slate-400 font-semibold leading-none mt-1">Labour Management & Payroll Platform</p>
               </div>
             </div>
           </div>
-
           <div className="flex items-center gap-4">
-            <span className="hidden sm:inline font-mono text-[11px] md:text-xs font-semibold text-emerald-400 bg-white/5 rounded-xl px-3 py-1.5 border border-white/10">
-              {currentTime || "Synchronizing UTC..."}
-            </span>
-
+            <span className="hidden sm:inline font-mono text-[11px] md:text-xs font-semibold text-emerald-400 bg-white/5 rounded-xl px-3 py-1.5 border border-white/10">{currentTime || "Synchronizing UTC..."}</span>
             <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-2 rounded-lg py-1">
               <Wifi className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
               <span className="text-[9.5px] font-bold text-emerald-400 font-mono">LIVE CLOUD</span>
@@ -381,77 +264,33 @@ export default function App() {
           </div>
         </header>
 
-        {/* Floating Mobile Sidebar Drawer */}
+        {/* Mobile Sidebar */}
         <AnimatePresence>
           {isMobileSidebarOpen && (
             <>
-              {/* Backdrop */}
-              <div
-                className="fixed inset-0 bg-slate-950/40 z-45 lg:hidden"
-                onClick={() => setIsMobileSidebarOpen(false)}
-              ></div>
-              <motion.aside
-                initial={{ x: -280 }}
-                animate={{ x: 0 }}
-                exit={{ x: -280 }}
-                transition={{ type: "spring", damping: 25, stiffness: 220 }}
-                className="fixed top-0 bottom-0 left-0 w-64 bg-[#0c1424] text-slate-300 z-50 p-4 border-r border-slate-800 flex flex-col justify-between"
-              >
+              <div className="fixed inset-0 bg-slate-950/40 z-45 lg:hidden" onClick={() => setIsMobileSidebarOpen(false)} />
+              <motion.aside initial={{ x: -280 }} animate={{ x: 0 }} exit={{ x: -280 }} transition={{ type: "spring", damping: 25, stiffness: 220 }}
+                className="fixed top-0 bottom-0 left-0 w-64 bg-[#0c1424] text-slate-300 z-50 p-4 border-r border-slate-800 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/5">
                     <div className="flex items-center gap-2.5">
-                      <div className="relative group flex items-center justify-center flex-shrink-0">
-                        <div className="bg-white rounded-xl p-1.5 w-9 h-9 flex items-center justify-center relative overflow-hidden">
-                          {alonaLogo ? (
-                            <img
-                              src={alonaLogo}
-                              alt="Alona Logo"
-                              className="w-full h-full object-contain"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <svg viewBox="0 0 48 48" fill="none" className="w-6 h-6">
-                              <path
-                                d="M14 15C10.134 15 7 19.03 7 24C7 28.97 10.134 33 14 33C17.0224 33 19.8242 30.016 24 24C28.1758 17.984 30.9776 15 34 15C37.866 15 41 19.03 41 24C41 28.97 37.866 33 34 33C30.9776 33 28.1758 30.016 24 24C19.8242 17.984 17.0224 15 14 15Z"
-                                stroke="url(#alona-infinity-grad)"
-                                strokeWidth="5.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          )}
-
-                          <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
-                            <input type="file" accept="image/*" className="hidden" onChange={handleAlonaLogoChange} />
-                            <Upload className="w-3.5 h-3.5 text-white" />
-                          </label>
-                        </div>
-                      </div>
+                      <SidebarLogo size="sm" />
                       <div className="min-w-0">
                         <h2 className="font-extrabold text-sm leading-tight text-white">Alona Easy</h2>
                         <p className="text-[9px] text-[#38bdf8] font-semibold leading-none mt-0.5">Solution System</p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => setIsMobileSidebarOpen(false)}
-                      className="p-1 rounded-lg bg-slate-800 text-slate-400 cursor-pointer"
-                    >
+                    <button onClick={() => setIsMobileSidebarOpen(false)} className="p-1 rounded-lg bg-slate-800 text-slate-400 cursor-pointer">
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-
                   <nav className="space-y-1.5">
                     {menuItems.map((item) => {
                       const isActive = activeTab === item.id;
                       const Icon = item.icon;
                       return (
-                        <button
-                          key={item.id}
-                          onClick={() => handleTabClick(item.id)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs uppercase font-semibold cursor-pointer ${
-                            isActive ? "bg-[#182339] text-white border-l-2 border-emerald-500" : "text-slate-400 hover:text-white"
-                          }`}
-                        >
+                        <button key={item.id} onClick={() => handleTabClick(item.id)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs uppercase font-semibold cursor-pointer ${isActive ? "bg-[#182339] text-white border-l-2 border-emerald-500" : "text-slate-400 hover:text-white"}`}>
                           <div className="flex items-center gap-3">
                             <Icon className="w-4 h-4 text-slate-400" />
                             <span>{item.label}</span>
@@ -462,8 +301,7 @@ export default function App() {
                     })}
                   </nav>
                 </div>
-
-                <div className="text-center font-mono text-[9px] text-slate-500 py-3 block border-t border-slate-850">
+                <div className="text-center font-mono text-[9px] text-slate-500 py-3 block border-t border-slate-800">
                   <p className="font-bold text-slate-400">ALONA SYSTEMS</p>
                   <p>v1.0.2</p>
                 </div>
@@ -472,7 +310,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Content Box */}
+        {/* Main Content */}
         <main className="flex-1 p-4 md:p-6 lg:p-8 space-y-6 relative overflow-y-auto">
           {fetchError && (
             <div className="bg-red-50 border border-red-200 text-red-800 rounded-2xl p-4 flex flex-col md:flex-row items-center gap-4 justify-between shadow-xs">
@@ -483,16 +321,11 @@ export default function App() {
                   <p className="text-xs text-red-600 leading-relaxed max-w-xl">{fetchError}</p>
                 </div>
               </div>
-              <button
-                onClick={loadSystemData}
-                className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs px-4 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer"
-              >
+              <button onClick={loadSystemData} className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs px-4 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer">
                 <RefreshCw className="w-3.5 h-3.5" /> RE-TRY LINK CONNECTION
               </button>
             </div>
           )}
-
-          {/* Render individual layouts */}
           <div className="min-h-[450px]">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-32 text-slate-400 font-mono text-xs">
@@ -501,27 +334,12 @@ export default function App() {
               </div>
             ) : (
               <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  {activeTab === "DASHBOARD" && (
-                    <DashboardView analytics={analytics} isLoading={isLoading} onRefresh={loadSystemData} />
-                  )}
-
-                  {activeTab === "BLUETOOTH_SCALE" && (
-                    <PluginModule labours={labours} jobCodes={jobCodes} onDataAdded={handleDataChange} />
-                  )}
-
-                  {activeTab === "SUNDRY_WORK" && (
-                    <SundryModule labours={labours} jobCodes={jobCodes} onDataAdded={handleDataChange} />
-                  )}
-
+                <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.15 }}>
+                  {activeTab === "DASHBOARD" && <DashboardView analytics={analytics} isLoading={isLoading} onRefresh={loadSystemData} />}
+                  {activeTab === "BLUETOOTH_SCALE" && <PluginModule labours={labours} jobCodes={jobCodes} onDataAdded={handleDataChange} />}
+                  {activeTab === "SUNDRY_WORK" && <SundryModule labours={labours} jobCodes={jobCodes} onDataAdded={handleDataChange} />}
+                  {activeTab === "FIELD_WEIGHT" && <FieldWeightModule labours={labours} jobCodes={jobCodes} />}
                   {activeTab === "REPORTS" && <ReportsModule onWeightUpdated={handleDataChange} />}
-
                   {activeTab === "PAYSLIPS" && <PayslipsModule />}
                 </motion.div>
               </AnimatePresence>
@@ -529,7 +347,6 @@ export default function App() {
           </div>
         </main>
 
-        {/* Global Footer */}
         <footer className="bg-slate-900/20 border-t border-white/5 py-4 text-center text-[11px] text-slate-500 font-mono font-medium print:hidden">
           <p className="flex justify-center items-center gap-1">
             <span>ALONA EASY SOLUTION SYSTEM</span>
